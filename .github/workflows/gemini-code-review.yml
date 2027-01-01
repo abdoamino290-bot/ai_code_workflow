@@ -36,16 +36,24 @@ jobs:
           TASK_PROMPT: ${{ github.event.inputs.task_prompt }}
         run: python scripts/generate_code.py
 
+      - name: Run generated code
+        run: |
+          echo "## ناتج تشغيل الكود" > review_notes.md
+          echo '```text' >> review_notes.md
+          python src/generated_code.py >> review_notes.md 2>&1 || true
+          echo '```' >> review_notes.md
+          echo "" >> review_notes.md
+
       - name: Review code with External Model
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/review_code.py > review_notes.md
+        run: python scripts/review_code.py >> review_notes.md
 
       - name: Create Pull Request for manual review
         uses: peter-evans/create-pull-request@v6
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "Add generated code and review notes"
+          commit-message: "Add generated code, output and review notes"
           title: "AI Generated Code & Review"
           body-path: review_notes.md
           branch: ai-generated-code
