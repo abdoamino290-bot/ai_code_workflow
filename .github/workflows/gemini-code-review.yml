@@ -1,0 +1,51 @@
+name: Gemini Code Gen & External Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_prompt:
+        description: "وصف المهمة البرمجية المطلوب توليدها"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  generate-and-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install google-genai openai
+
+      - name: Generate code with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TASK_PROMPT: ${{ inputs.task_prompt }}
+        run: python scripts/generate_code.py
+
+      - name: Review code with External Model
+        env:
+          EXTERNAL_LLM_API_KEY: ${{ secrets.EXTERNAL_LLM_API_KEY }}
+        run: python scripts/review_code.py > review_notes.md
+
+      - name: Create Pull Request for manual review
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "feat: auto-generated code by Gemini"
+          branch: "ai/gemini-code-${{ github.run_id }}"
+          title: "AI Code Gen: ${{ inputs.task_prompt }}"
+          body-path: review_notes.md
+          labels: |
+            ai-generated
+            needs-manual-review
