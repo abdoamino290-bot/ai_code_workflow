@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       task_prompt:
-        description: "وصف المهمة البرمجية المطلوب توليدها"
+        description: 'المهمة المطلوبة من Gemini'
         required: true
         type: string
 
@@ -15,6 +15,7 @@ permissions:
 jobs:
   generate-and-review:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,30 +23,30 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install google-genai openai
+        run: |
+          pip install --upgrade pip
+          pip install google-genai
 
       - name: Generate code with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          TASK_PROMPT: ${{ inputs.task_prompt }}
+          TASK_PROMPT: ${{ github.event.inputs.task_prompt }}
         run: python scripts/generate_code.py
 
       - name: Review code with External Model
         env:
-          EXTERNAL_LLM_API_KEY: ${{ secrets.EXTERNAL_LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/review_code.py > review_notes.md
 
       - name: Create Pull Request for manual review
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v6
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "feat: auto-generated code by Gemini"
-          branch: "ai/gemini-code-${{ github.run_id }}"
-          title: "AI Code Gen: ${{ inputs.task_prompt }}"
+          commit-message: "Add generated code and review notes"
+          title: "AI Generated Code & Review"
           body-path: review_notes.md
-          labels: |
-            ai-generated
-            needs-manual-review
+          branch: ai-generated-code
+          delete-branch: true
