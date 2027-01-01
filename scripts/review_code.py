@@ -1,10 +1,10 @@
 import os
-from openai import OpenAI
+from google import genai
 
 def main():
-    api_key = os.environ.get("EXTERNAL_LLM_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise ValueError("EXTERNAL_LLM_API_KEY غير موجود.")
+        raise ValueError("GEMINI_API_KEY غير موجود.")
 
     code_path = "src/generated_code.py"
     if not os.path.exists(code_path):
@@ -14,29 +14,21 @@ def main():
     with open(code_path, "r", encoding="utf-8") as f:
         code_content = f.read()
 
-    client = OpenAI(
-        api_key=api_key,
-        base_url="https://api.deepseek.com"
+    client = genai.Client(api_key=api_key)
+
+    prompt = (
+        f"أنت مهندس برمجيات خبير (Code Reviewer). راجع كود Python التالي بدقة باللغة العربية، "
+        f"واذكر أي أخطاء منطقية، ثغرات أمنية، أو تحسينات مقترحة للأداء وقابلية القراءة:\n\n"
+        f"```python\n{code_content}\n```"
     )
 
-    response = client.chat.completions.create(
-        model="deepseek-chat",
-        messages=[
-            {
-                "role": "system",
-                "content": "أنت مهندس برمجيات خبير (Code Reviewer). راجع الكود التالي بدقة باللغة العربية، واذكر أي أخطاء منطقية، ثغرات أمنية، أو تحسينات مقترحة للأداء وقابلية القراءة."
-            },
-            {
-                "role": "user",
-                "content": f"راجع هذا الكود:\n\n```python\n{code_content}\n```"
-            }
-        ],
-        stream=False
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
     )
 
-    review = response.choices[0].message.content
-    print("## ملاحظات المراجعة (DeepSeek)\n")
-    print(review)
+    print("## ملاحظات المراجعة (Gemini)\n")
+    print(response.text)
 
 if __name__ == "__main__":
     main()
