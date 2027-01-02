@@ -22,14 +22,14 @@ GENERATOR_PROMPT = """
    - next_std_breaker(amps) و next_std_above(amps).
 3. واجهة عربية بالكامل بمحاذاة لليمين (anchor="e", justify="right")، مع كتابة المعادلات داخل صندوق BG_EQ بخط Consolas.
 4. إذا احتوت الصورة على حسابات أو قواعد اختيار، أنشئ حاسبة تفاعلية فورية باستخدام tk.StringVar مع .trace_add("write", ...).
-5. تعامل مع الأخطاء (try/except ValueError) والقيم الصفرية أو السالبة.
+5. تعامل مع الأخطاء (try/except ValueError) والقيم الصفرية أو السالبة حتى لا ينهار البرنامج.
 
 المخرج المطلوب: اكتب الكود البرمجي النظيف مباشرة (دالة _build_tab_X_Y(self, parent)) دون مقدمات أو شرح مطوّل.
 """
 
 # جلب أحدث صورة مرفوعة في مجلد images
 image_files = []
-for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp"):
+for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"):
     image_files.extend(glob.glob(os.path.join("images", ext)))
 
 if not image_files:
