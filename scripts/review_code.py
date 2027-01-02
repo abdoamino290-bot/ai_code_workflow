@@ -1,34 +1,36 @@
 import os
-from google import genai
+import google.generativeai as genai
 
-def main():
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY غير موجود.")
+# إعداد مفتاح Gemini والموديل
+genai.configure(api_key=os.environ["GEMINI_API_KEY"])
+model = genai.GenerativeModel("gemini-helium")
 
-    code_path = "src/generated_code.py"
-    if not os.path.exists(code_path):
-        print("لا يوجد كود مولّد للمراجعة.")
-        return
+REVIEWER_PROMPT = """
+أنت مهندس كهرباء استشاري ومراجع برمجيات خبير (Senior Python/Tkinter Code Reviewer).
+مهمتك: مراجعة كود Python المولّد مقارنةً بقواعد مشروع `MotorCh1App`، ثم إصدار تقرير مراجعة دقيق وإرجاع النسخة المصححة النهائية إذا لزم الأمر.
 
-    with open(code_path, "r", encoding="utf-8") as f:
-        code_content = f.read()
+افحص الكود عبر 4 محاور صارمة:
+1. الدقة الهندسية: هل المعادلات والنسب المئوية (125%، 250%، 800%) والتحويلات (HP إلى W × 746 والقسمة على الكفاءة) مطابقة لكود NEC؟
+2. جودة كود Tkinter: هل يوجد تداخل في pack/grid؟ هل تم الحفاظ على مراجع الصور في self._img_refs؟ هل معالجة الأخطاء (try/except) مغطاة بالكامل؟
+3. التوافق مع المشروع: هل يستخدم نفس متغيرات الألوان والدوال المساعدة في MotorCh1App دون تكرار؟
+4. تجربة المستخدم (RTL): هل المحاذاة والعناوين واضحة باللغة العربية؟
 
-    client = genai.Client(api_key=api_key)
+المخرج المطلوب:
+- قائمة مختصرة جداً بالملاحظات والأخطاء المكتشفة.
+- الكود النهائي المصحح والجاهز للدمج (Merge) داخل MotorCh1App.
+"""
 
-    prompt = (
-        f"أنت مهندس برمجيات خبير (Code Reviewer). راجع كود Python التالي بدقة باللغة العربية، "
-        f"واذكر أي أخطاء منطقية، ثغرات أمنية، أو تحسينات مقترحة للأداء وقابلية القراءة:\n\n"
-        f"```python\n{code_content}\n```"
-    )
+if not os.path.exists("generated_output.py"):
+    print("ملف generated_output.py غير موجود")
+    exit(0)
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-    )
+with open("generated_output.py", "r", encoding="utf-8") as f:
+    generated_code = f.read()
 
-    print("## ملاحظات المراجعة (Gemini)\n")
-    print(response.text)
+full_input = f"{REVIEWER_PROMPT}\n\nالكود المطلوب مراجعته:\n```python\n{generated_code}\n```"
+response = model.generate_content(full_input)
 
-if __name__ == "__main__":
-    main()
+with open("reviewed_output.md", "w", encoding="utf-8") as f:
+    f.write(response.text)
+
+print("تمت المراجعة بنجاح وحفظ التقرير في reviewed_output.md")
