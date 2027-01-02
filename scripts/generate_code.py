@@ -1,35 +1,48 @@
 import os
-from google import genai
+import glob
+from PIL import Image
+import google.generativeai as genai
 
-def main():
-    api_key = os.environ.get("GEMINI_API_KEY")
-    task_prompt = os.environ.get("TASK_PROMPT", "")
+# إعداد مفتاح Gemini والموديل
+genai.configure(api_key=os.environ["GEMINI_API_KEY"])
+model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
-    if not api_key or not task_prompt:
-        raise ValueError("GEMINI_API_KEY أو TASK_PROMPT غير موجود.")
+GENERATOR_PROMPT = """
+أنت مهندس كهرباء خبير ومطور Python/Tkinter متخصص في بناء أدوات هندسية مكتبية (Desktop GUI).
+مهمتك: تحليل الصورة المرفوعة (صفحة من كتاب م/ علي العشماوي أو جدول كود NEC / شنايدر) وتحويل محتواها بالكامل إلى كود Python متكامل يضاف كقسم أو Tab جديد داخل تطبيق `MotorCh1App`.
 
-    client = genai.Client(api_key=api_key)
+التزم بالقواعد التالية بدقة:
+1. استخدم نفس ألوان الثيم الداكن المتبعة في المشروع:
+   BG_MAIN="#181C24", BG_CARD="#222834", BG_SUB="#1C222D", BG_EQ="#141922",
+   ACCENT="#00B4D8", TEAL="#2DD4BF", AMBER="#FBBF24", GREEN="#34D399",
+   ROSE="#FB7185", TXT="#F0F4F8", MUTED="#94A3B8", BORDER="#343E50".
+2. استدعِ الدوال الجاهزة في الكلاس ولا تعيد كتابتها:
+   - self._make_clean_card(parent, title, lines, equation=None, title_color=TEAL)
+   - self._make_single_image_card(parent, key, title, desc)
+   - next_std_breaker(amps) و next_std_above(amps).
+3. واجهة عربية بالكامل بمحاذاة لليمين (anchor="e", justify="right")، مع كتابة المعادلات داخل صندوق BG_EQ بخط Consolas.
+4. إذا احتوت الصورة على حسابات أو قواعد اختيار، أنشئ حاسبة تفاعلية فورية باستخدام tk.StringVar مع .trace_add("write", ...).
+5. تعامل مع الأخطاء (try/except ValueError) والقيم الصفرية أو السالبة.
 
-    prompt = (
-        f"أنت مهندس برمجيات محترف. اكتب كود Python نظيف وجاهز للتشغيل بناءً على المطلوب التالي.\n"
-        f"المطلوب: {task_prompt}\n"
-        f"أرجع الكود فقط بدون شرح أو علامات markdown (مثل ```python)."
-    )
+المخرج المطلوب: اكتب الكود البرمجي النظيف مباشرة (دالة _build_tab_X_Y(self, parent)) دون مقدمات أو شرح مطوّل.
+"""
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-    )
+# جلب أحدث صورة مرفوعة في مجلد images
+image_files = []
+for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp"):
+    image_files.extend(glob.glob(os.path.join("images", ext)))
 
-    code = response.text.strip()
-    if code.startswith("```"):
-        code = "\n".join(code.splitlines()[1:-1])
+if not image_files:
+    print("لا توجد صور في مجلد images")
+    exit(0)
 
-    os.makedirs("src", exist_ok=True)
-    with open("src/generated_code.py", "w", encoding="utf-8") as f:
-        f.write(code + "\n")
+latest_image = max(image_files, key=os.path.getmtime)
+print(f"جاري معالجة الصورة: {latest_image}")
 
-    print("تم توليد الكود وحفظه في src/generated_code.py بنجاح.")
+img = Image.open(latest_image)
+response = model.generate_content([GENERATOR_PROMPT, img])
 
-if __name__ == "__main__":
-    main()
+with open("generated_output.py", "w", encoding="utf-8") as f:
+    f.write(response.text)
+
+print("تم توليد الكود بنجاح وحفظه في generated_output.py")
