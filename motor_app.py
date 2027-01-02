@@ -326,6 +326,8 @@ class MotorCh1App(tk.Tk):
             ("2.7", "2.7 اختيار قاطع MPCB", "نسبة 125% أو 100% Rated من الأكبر + حاسبة تفاعلية"),
             ("2.8", "2.8 لو قدرة الموتور بالحصان مش معروفة (LRA)", "اختيار القاطع فوق تيار الدوار المقفل + حاسبة تفاعلية"),
             ("2.9", "2.9 حساب بريكر موتور واحد (تطبيق عملي - مثال 2)", "مقارنة وحساب Inverse Time و MCP و MPCB معاً من FLA"),
+            ("2.10", "2.10 ضبط الـ MCP على المنحنى", "قواعد ضبط الـ MCP بناءً على نوع الموتور (Class B وغيرها)"),
+            ("2.11", "2.11 بريكر الكابل المغذي لمجموعة مواتير", "طريقة حساب حماية الكابل لمجموعة مواتير (Inverse Time)"),
         ]
         sec2_builders = {
             "2.1": self._build_tab_2_1,
@@ -337,6 +339,8 @@ class MotorCh1App(tk.Tk):
             "2.7": self._build_tab_2_7,
             "2.8": self._build_tab_2_8,
             "2.9": self._build_tab_2_9,
+            "2.10": self._build_tab_2_10,
+            "2.11": self._build_tab_2_11,
         }
         sec2_reset = self._build_section_with_menu(self.sec2_frame, sec2_nav, sec2_builders)
 
@@ -443,7 +447,7 @@ class MotorCh1App(tk.Tk):
             parent,
             title="1.2 تيار النيم بليت",
             lines=[
-                "• وتيار النيم بليت محسوب على معامل قدرة وكفاءة خاصين بالموتور ده ومن تصنيع الشركة دي.",
+                "• وتيار النيم بليت محسوب على معامل قدرة والكفاءة خاصين بالموتور ده ومن تصنيع الشركة دي.",
                 "• يعني لو الموتور اتغير بواحد تاني من شركة تانية، معامل القدرة والكفاءة بيتغيروا.",
                 "• والتيار المكتوب بيتغير معاهم، والحسابات اللي كانت مبنية على التيار الأول مش هتحقق الحماية المطلوبة للموتور الجديد.",
                 "• وده لوحده سبب كافي إننا نسيب تيار النيم بليت على جنب وقت اختيار البريكر والكابل."
@@ -1298,6 +1302,154 @@ class MotorCh1App(tk.Tk):
 
         self.fla_var_2_9.trace_add("write", update_calculations)
         update_calculations()
+
+    # ==========================================================
+    # 2.10 ضبط الـ MCP على المنحنى
+    # ==========================================================
+    def _build_tab_2_10(self, parent):
+        self._make_clean_card(
+            parent,
+            title="2.11 ضبط الـ MCP على المنحنى",
+            lines=[
+                "وفي حالة الـ MCP الضبط بيبدأ من 1100% من تيار الحمل الكامل وتتعواد الخطوة التالية:",
+                "• لو المنحنى بيتقاطع يترفع الضبط لـ 1300% لكل المواتير ما عدا مواتير Class B.",
+                "• ولو من Class B يترفع لـ 1700%.",
+                "والخطوة الأخيرة استثنائية، وبتستخدم لما الموتور بيدير ماكينات كبيرة محتاجة تيار بدء عالي لفترة طويلة نسبياً."
+            ],
+            equation="MCP Setting: Start at 1100% FLC  ->  General: 1300%  |  Class B: 1700%",
+            title_color=TEAL
+        )
+
+        tool = tk.Frame(parent, bg=BG_CARD, bd=1, relief="solid", padx=18, pady=14)
+        tool.pack(fill="x", padx=24, pady=10)
+        tk.Label(
+            tool, text="حاسبة ضبط الـ MCP (حسب الفئة Class)",
+            font=("Segoe UI", 12, "bold"), fg=ACCENT, bg=BG_CARD, anchor="e"
+        ).pack(fill="x", pady=(0, 8))
+
+        grid = tk.Frame(tool, bg=BG_CARD)
+        grid.pack(fill="x")
+
+        self.mcp_flc = tk.StringVar(value="50")
+        self.mcp_cls = tk.StringVar(value="عادي (1300%)")
+
+        for lbl, widget_fn in [
+            ("تيار الحمل الكامل FLC (أمبير)", lambda p: ttk.Entry(p, textvariable=self.mcp_flc, width=12, justify="center")),
+            ("فئة الموتور (Motor Class)", lambda p: ttk.Combobox(p, textvariable=self.mcp_cls, values=["عادي (1300%)", "Class B (1700%)", "استثنائي / ماكينات كبرى"], state="readonly", width=20)),
+        ]:
+            f = tk.Frame(grid, bg=BG_CARD)
+            f.pack(side="right", expand=True, fill="x", padx=6)
+            tk.Label(f, text=lbl, fg=MUTED, bg=BG_CARD, font=("Segoe UI", 9, "bold")).pack(anchor="e")
+            widget_fn(f).pack(fill="x", pady=(2, 0))
+
+        eq_box = tk.Frame(tool, bg=BG_EQ, bd=1, relief="solid", padx=12, pady=10)
+        eq_box.pack(fill="x", pady=(12, 2))
+        self.mcp_res_lbl = tk.Label(eq_box, text="--", font=("Consolas", 13, "bold"), fg=GREEN, bg=BG_EQ)
+        self.mcp_res_lbl.pack()
+
+        def update_mcp(*_):
+            try:
+                flc = float(self.mcp_flc.get())
+                cls_val = self.mcp_cls.get()
+                if flc <= 0:
+                    return
+                if "Class B" in cls_val:
+                    pct = 17.0
+                    txt_desc = "Class B (1700%)"
+                elif "استثنائي" in cls_val:
+                    pct = 17.0  # أو أعلى حسب الحاجة الاستثنائية
+                    txt_desc = "استثنائي لفترة طويلة (>1700%)"
+                else:
+                    pct = 13.0
+                    txt_desc = "عادي (1300%)"
+
+                res = flc * pct
+                self.mcp_res_lbl.config(text=f"MCP Magnetic Trip (Ii) = {flc:g} × {int(pct*100)}% = {res:.2f} A  [{txt_desc}]")
+            except ValueError:
+                self.mcp_res_lbl.config(text="أدخل رقماً صحيحاً")
+
+        self.mcp_flc.trace_add("write", update_mcp)
+        self.mcp_cls.trace_add("write", update_mcp)
+        update_mcp()
+
+    # ==========================================================
+    # 2.11 بريكر الكابل المغذي لمجموعة مواتير
+    # ==========================================================
+    def _build_tab_2.11(self, parent):
+        self._build_tab_2_11(parent)
+
+    def _build_tab_2_11(self, parent):
+        self._make_clean_card(
+            parent,
+            title="2.12 بريكر الكابل المغذي لمجموعة مواتير",
+            lines=[
+                "وبريكر الحماية للكابل اللي بيغذي مجموعة مواتير بيكون من النوع Inverse Time Breaker، وبيتحسب كده:",
+                "1. احسب حماية أكبر موتور بالطريقة السابقة، ولو فيه أكتر من موتور بنفس القدرة الكبرى بيتحسب واحد منهم ويتضم الباقي للمجموع.",
+                "2. اجمع تيارات الحمل الكامل لباقي المواتير من الجداول.",
+                "3. قيمة حماية الكابل = حماية أكبر موتور + مجموع تيارات الباقي.",
+                "4. اختار استاندرد بريكر يساوي الناتج، ولو ملقيتوش اختار الاستاندرد الأقل اللي قبله على طول، مش طول، مش الأعلى."
+            ],
+            equation="Cable Protection = Protection of Largest Motor + Sum of Other FLCs  ->  Standard (<= Result)",
+            title_color=TEAL
+        )
+
+        tool = tk.Frame(parent, bg=BG_CARD, bd=1, relief="solid", padx=18, pady=14)
+        tool.pack(fill="x", padx=24, pady=10)
+        tk.Label(
+            tool, text="حاسبة بريكر الكابل لمجموعة مواتير",
+            font=("Segoe UI", 12, "bold"), fg=ACCENT, bg=BG_CARD, anchor="e"
+        ).pack(fill="x", pady=(0, 8))
+
+        grid = tk.Frame(tool, bg=BG_CARD)
+        grid.pack(fill="x")
+
+        self.grp_max_flc = tk.StringVar(value="65")
+        self.grp_sum_rest = tk.StringVar(value="40")
+
+        for lbl, var in [
+            ("تيار الجدول لأكبر موتور FLC (أمبير)", self.grp_max_flc),
+            ("مجموع تيارات باقي المواتير (أمبير)", self.grp_sum_rest),
+        ]:
+            f = tk.Frame(grid, bg=BG_CARD)
+            f.pack(side="right", expand=True, fill="x", padx=6)
+            tk.Label(f, text=lbl, fg=MUTED, bg=BG_CARD, font=("Segoe UI", 9, "bold")).pack(anchor="e")
+            ttk.Entry(f, textvariable=var, width=12, justify="center").pack(fill="x", pady=(2, 0))
+
+        eq_box = tk.Frame(tool, bg=BG_EQ, bd=1, relief="solid", padx=12, pady=10)
+        eq_box.pack(fill="x", pady=(12, 2))
+        self.grp_res_lbl = tk.Label(eq_box, text="--", font=("Consolas", 13, "bold"), fg=GREEN, bg=BG_EQ)
+        self.grp_res_lbl.pack()
+
+        def next_std_below_or_equal(amps):
+            """القيمة القياسية الأقل أو المساوية للرقم (حسب القاعدة المذكورة)"""
+            best = STD_BREAKERS[0]
+            for b in STD_BREAKERS:
+                if b <= amps:
+                    best = b
+                else:
+                    break
+            return best
+
+        def update_grp(*_):
+            try:
+                m_flc = float(self.grp_max_flc.get())
+                rest  = float(self.grp_sum_rest.get())
+                if m_flc < 0 or rest < 0:
+                    return
+                # حماية أكبر موتور (Inverse Time = 250%)
+                prot_max = m_flc * 2.5
+                total_req = prot_max + rest
+                std_below = next_std_below_or_equal(total_req)
+
+                self.grp_res_lbl.config(
+                    text=f"حماية أكبر موتور (250%): {prot_max:.2f} A  +  باقي المواتير: {rest:g} A\n= الإجمالي المطلوب: {total_req:.2f} A  ➔  البريكر القياسي (الأقل/يساوي): {std_below} A"
+                )
+            except ValueError:
+                self.grp_res_lbl.config(text="أدخل أرقاماً صحيحة")
+
+        self.grp_max_flc.trace_add("write", update_grp)
+        self.grp_sum_rest.trace_add("write", update_grp)
+        update_grp()
 
 if __name__ == "__main__":
     app = MotorCh1App()
