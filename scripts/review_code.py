@@ -20,11 +20,12 @@ REVIEWER_PROMPT = """
 - الكود النهائي المصحح والجاهز للدمج (Merge) داخل MotorCh1App.
 """
 
-if not os.path.exists("generated_output.py"):
-    print("ملف generated_output.py غير موجود")
+target_file = "src/generated_code.py"
+if not os.path.exists(target_file):
+    print(f"ملف {target_file} غير موجود")
     exit(0)
 
-with open("generated_output.py", "r", encoding="utf-8") as f:
+with open(target_file, "r", encoding="utf-8") as f:
     generated_code = f.read()
 
 full_input = f"{REVIEWER_PROMPT}\n\nالكود المطلوب مراجعته:\n```python\n{generated_code}\n```"
@@ -33,4 +34,5 @@ response = model.generate_content(full_input)
 with open("reviewed_output.md", "w", encoding="utf-8") as f:
     f.write(response.text)
 
-print("تمت المراجعة بنجاح وحفظ التقرير في reviewed_output.md")
+print("## تقرير مراجعة الاستشاري")
+print(response.text)
