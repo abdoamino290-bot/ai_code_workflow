@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install google-genai
+          pip install google-genai google-generativeai pillow
 
       - name: Generate code with Gemini
         env:
