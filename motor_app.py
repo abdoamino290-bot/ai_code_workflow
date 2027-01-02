@@ -325,6 +325,7 @@ class MotorCh1App(tk.Tk):
             ("2.6", "2.6 اختيار قاطع MCP", "نسبة 125% وضبط Ii على 800% + حاسبة + جدول شنايدر"),
             ("2.7", "2.7 اختيار قاطع MPCB", "نسبة 125% أو 100% Rated من الأكبر + حاسبة تفاعلية"),
             ("2.8", "2.8 لو قدرة الموتور بالحصان مش معروفة (LRA)", "اختيار القاطع فوق تيار الدوار المقفل + حاسبة تفاعلية"),
+            ("2.9", "2.9 حساب بريكر موتور واحد (تطبيق عملي - مثال 2)", "مقارنة وحساب Inverse Time و MCP و MPCB معاً من FLA"),
         ]
         sec2_builders = {
             "2.1": self._build_tab_2_1,
@@ -335,6 +336,7 @@ class MotorCh1App(tk.Tk):
             "2.6": self._build_tab_2_6,
             "2.7": self._build_tab_2_7,
             "2.8": self._build_tab_2_8,
+            "2.9": self._build_tab_2_9,
         }
         sec2_reset = self._build_section_with_menu(self.sec2_frame, sec2_nav, sec2_builders)
 
@@ -1204,6 +1206,98 @@ class MotorCh1App(tk.Tk):
 
         var_lra.trace_add("write", upd)
         upd()
+
+    # ==========================================================
+    # 2.9 حساب بريكر موتور واحد (تطبيق عملي - مثال 2)
+    # ==========================================================
+    def _build_tab_2_9(self, parent):
+        calc_card = tk.Frame(parent, bg=BG_CARD, bd=1, relief="solid", padx=18, pady=14)
+        calc_card.pack(fill="x", padx=24, pady=8)
+
+        tk.Label(
+            calc_card, text="2.9 حساب بريكر موتور واحد (تطبيق عملي - مثال 2)",
+            font=("Segoe UI", 12, "bold"), bg=BG_CARD, fg=TEAL, anchor="e", justify="right"
+        ).pack(fill="x", pady=(0, 5))
+
+        tk.Label(
+            calc_card, text="أدخل تيار الحمل الكامل (FLA) للموتور لحساب وتحديد القواطع القياسية طبقاً للكود:",
+            font=("Segoe UI", 10), bg=BG_CARD, fg=MUTED, anchor="e", justify="right"
+        ).pack(fill="x", pady=(0, 10))
+
+        input_frame = tk.Frame(calc_card, bg=BG_SUB)
+        input_frame.pack(fill="x", pady=5)
+
+        tk.Label(
+            input_frame, text="تيار الحمل الكامل (FLA - أمبير):",
+            font=("Segoe UI", 10, "bold"), bg=BG_SUB, fg=TXT, anchor="e", justify="right"
+        ).pack(side="right", padx=10, pady=10)
+
+        self.fla_var_2_9 = tk.StringVar(value="11.0")
+        tk.Entry(
+            input_frame, textvariable=self.fla_var_2_9, font=("Consolas", 12),
+            bg=BG_EQ, fg=ACCENT, insertbackground=TXT, justify="center", width=10
+        ).pack(side="right", padx=10, pady=10)
+
+        eq_frame = tk.Frame(calc_card, bg=BG_EQ, bd=1, relief="solid")
+        eq_frame.pack(fill="x", pady=10)
+
+        eq_text = (
+            "المعادلات المطبقة:\n"
+            "• Inverse Time = FLA × 2.5\n"
+            "• MCP = FLA × 1.25  (مع ضبط التثبيت Ii على 800% × FLA)\n"
+            "• MPCB = FLA × 1.25"
+        )
+        tk.Label(
+            eq_frame, text=eq_text, font=("Consolas", 10), bg=BG_EQ, fg=AMBER, anchor="e", justify="right"
+        ).pack(fill="x", padx=12, pady=10)
+
+        results_frame = tk.Frame(calc_card, bg=BG_CARD)
+        results_frame.pack(fill="x", pady=(5, 10))
+
+        lbl_inv_res = tk.Label(results_frame, text="", font=("Segoe UI", 11, "bold"), bg=BG_CARD, fg=GREEN, anchor="e", justify="right")
+        lbl_inv_res.pack(fill="x", pady=3)
+
+        lbl_mcp_res = tk.Label(results_frame, text="", font=("Segoe UI", 11, "bold"), bg=BG_CARD, fg=GREEN, anchor="e", justify="right")
+        lbl_mcp_res.pack(fill="x", pady=3)
+
+        lbl_mpcb_res = tk.Label(results_frame, text="", font=("Segoe UI", 11, "bold"), bg=BG_CARD, fg=GREEN, anchor="e", justify="right")
+        lbl_mpcb_res.pack(fill="x", pady=3)
+
+        def update_calculations(*args):
+            try:
+                fla = float(self.fla_var_2_9.get())
+                if fla <= 0:
+                    raise ValueError
+
+                calc_inv = fla * 2.5
+                std_inv = next_std_breaker(calc_inv)
+
+                calc_mcp = fla * 1.25
+                std_mcp = next_std_above(calc_mcp)
+                setting_mcp = fla * 8.0
+
+                calc_mpcb = fla * 1.25
+                std_mpcb = next_std_above(calc_mpcb)
+
+                lbl_inv_res.config(
+                    text=f"• قاطع Inverse Time: {fla} × 2.5 = {calc_inv:.2f} أمبير ➔ القياسي المُختار: {std_inv} أمبير",
+                    fg=GREEN
+                )
+                lbl_mcp_res.config(
+                    text=f"• قاطع MCP: {fla} × 1.25 = {calc_mcp:.2f} أمبير ➔ القياسي: {std_mcp} أمبير (ضبط Ii على {setting_mcp:.1f} أمبير أو أعلى)",
+                    fg=GREEN
+                )
+                lbl_mpcb_res.config(
+                    text=f"• قاطع MPCB: {fla} × 1.25 = {calc_mpcb:.2f} أمبير ➔ القياسي المُختار: {std_mpcb} أمبير",
+                    fg=GREEN
+                )
+            except ValueError:
+                lbl_inv_res.config(text="• قاطع Inverse Time: خطأ في إدخال القيم الرقمية!", fg=ROSE)
+                lbl_mcp_res.config(text="• قاطع MCP: خطأ في إدخال القيم الرقمية!", fg=ROSE)
+                lbl_mpcb_res.config(text="• قاطع MPCB: خطأ في إدخال القيم الرقمية!", fg=ROSE)
+
+        self.fla_var_2_9.trace_add("write", update_calculations)
+        update_calculations()
 
 if __name__ == "__main__":
     app = MotorCh1App()
