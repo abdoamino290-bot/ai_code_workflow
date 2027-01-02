@@ -1,48 +1,74 @@
 import os
 import glob
-from PIL import Image
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
-# إعداد مفتاح Gemini والموديل
-genai.configure(api_key=os.environ["GEMINI_API_KEY"])
-model = genai.GenerativeModel("gemini-3.5-flash-lite")
+def main():
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY غير موجود.")
 
-GENERATOR_PROMPT = """
-أنت مهندس كهرباء خبير ومطور Python/Tkinter متخصص في بناء أدوات هندسية مكتبية (Desktop GUI).
-مهمتك: تحليل الصورة المرفوعة (صفحة من كتاب م/ علي العشماوي أو جدول كود NEC / شنايدر) وتحويل محتواها بالكامل إلى كود Python متكامل يضاف كقسم أو Tab جديد داخل تطبيق `MotorCh1App`.
+    task_prompt = os.environ.get("TASK_PROMPT", "").strip()
+    if not task_prompt:
+        task_prompt = "حوّل محتوى الصورة المرفقة إلى تابة جديدة وأضفها داخل الكود الأساسي مع الحفاظ على جميع التابات القديمة كما هي دون حذف."
 
-التزم بالقواعد التالية بدقة:
-1. استخدم نفس ألوان الثيم الداكن المتبعة في المشروع:
-   BG_MAIN="#181C24", BG_CARD="#222834", BG_SUB="#1C222D", BG_EQ="#141922",
-   ACCENT="#00B4D8", TEAL="#2DD4BF", AMBER="#FBBF24", GREEN="#34D399",
-   ROSE="#FB7185", TXT="#F0F4F8", MUTED="#94A3B8", BORDER="#343E50".
-2. استدعِ الدوال الجاهزة في الكلاس ولا تعيد كتابتها:
-   - self._make_clean_card(parent, title, lines, equation=None, title_color=TEAL)
-   - self._make_single_image_card(parent, key, title, desc)
-   - next_std_breaker(amps) و next_std_above(amps).
-3. واجهة عربية بالكامل بمحاذاة لليمين (anchor="e", justify="right")، مع كتابة المعادلات داخل صندوق BG_EQ بخط Consolas.
-4. إذا احتوت الصورة على حسابات أو قواعد اختيار، أنشئ حاسبة تفاعلية فورية باستخدام tk.StringVar مع .trace_add("write", ...).
-5. تعامل مع الأخطاء (try/except ValueError) والقيم الصفرية أو السالبة حتى لا ينهار البرنامج.
+    # قراءة الكود الأساسي الحالي motor_app.py
+    base_code = ""
+    if os.path.exists("motor_app.py"):
+        with open("motor_app.py", "r", encoding="utf-8") as f:
+            base_code = f.read()
 
-المخرج المطلوب: اكتب الكود البرمجي النظيف مباشرة (دالة _build_tab_X_Y(self, parent)) دون مقدمات أو شرح مطوّل.
+    # البحث عن أحدث صورة في مجلد images
+    image_files = glob.glob("images/*.png") + glob.glob("images/*.jpg") + glob.glob("images/*.jpeg")
+    if not image_files:
+        raise FileNotFoundError("لا توجد صور داخل مجلد images/")
+    
+    latest_image_path = max(image_files, key=os.path.getctime)
+    mime_type = "image/png" if latest_image_path.lower().endswith(".png") else "image/jpeg"
+
+    with open(latest_image_path, "rb") as f:
+        image_bytes = f.read()
+
+    client = genai.Client(api_key=api_key)
+
+    full_prompt = f"""
+أنت مهندس برمجيات Python/Tkinter.
+المطلوب: {task_prompt}
+
+هذا هو الكود الأساسي الكامل الحالي لملف motor_app.py:
+{base_code}
+
+القواعد الإلزامية:
+1. حافظ على كل التابات والدوال القديمة في الكود كما هي تماماً بدون أي حذف أو اختصار.
+2. أضف التابة الجديدة المستخرجة من الصورة داخل القائمة (nav_items و builders) كتكملة للتابات الموجودة.
+3. أعد الكود الكامل لملف motor_app.py جاهزاً للتشغيل مباشرة بدون أي شرح أو علامات markdown (```).
 """
 
-# جلب أحدث صورة مرفوعة في مجلد images
-image_files = []
-for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"):
-    image_files.extend(glob.glob(os.path.join("images", ext)))
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=[
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+            full_prompt
+        ]
+    )
 
-if not image_files:
-    print("لا توجد صور في مجلد images")
-    exit(0)
+    code = response.text.strip()
+    if code.startswith("```python"):
+        code = code[9:]
+    elif code.startswith("```"):
+        code = code[3:]
+    if code.endswith("```"):
+        code = code[:-3]
 
-latest_image = max(image_files, key=os.path.getmtime)
-print(f"جاري معالجة الصورة: {latest_image}")
+    os.makedirs("src", exist_ok=True)
+    with open("src/generated_code.py", "w", encoding="utf-8") as f:
+        f.write(code.strip())
 
-img = Image.open(latest_image)
-response = model.generate_content([GENERATOR_PROMPT, img])
+    # تحديث ملف motor_app.py نفسه بالنسخة الجديدة الكاملة
+    with open("motor_app.py", "w", encoding="utf-8") as f:
+        f.write(code.strip())
 
-with open("generated_output.py", "w", encoding="utf-8") as f:
-    f.write(response.text)
+    print(f"تم تحديث motor_app.py وإضافة محتوى الصورة: {latest_image_path}")
 
-print("تم توليد الكود بنجاح وحفظه في generated_output.py")
+if __name__ == "__main__":
+    main()
